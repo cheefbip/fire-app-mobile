@@ -286,7 +286,16 @@ type SamplePoint = {
 	lat: number;
 };
 
-type Reading = { value: number | null; direction: number | null };
+type Reading = {
+	value: number | null;
+	direction: number | null;
+	/**
+	 * True when the point has no value by nature (soil moisture over water),
+	 * as opposed to missing data. Masked points blank out the hexes nearest
+	 * them instead of letting neighbors fill them in.
+	 */
+	masked?: boolean;
+};
 
 type Sample = SamplePoint &
 	Reading & {
@@ -392,7 +401,15 @@ async function fetchChunk(
 			const rows = await fetchOpenMeteo(FORECAST_URL, points, {
 				current: "soil_moisture_0_to_1cm",
 			});
-			return rows.map((r) => none(r.soil_moisture_0_to_1cm));
+			// Open-Meteo reports exactly 0 over oceans and large lakes. Real land
+			// never gets there (the Sahara reads ~0.01), so 0 means water. Lakes
+			// smaller than the model's grid (e.g. Lake Tahoe) count as land.
+			return rows.map((r) => {
+				const v = finite(r.soil_moisture_0_to_1cm);
+				return v === 0
+					? { value: null, direction: null, masked: true }
+					: none(v);
+			});
 		}
 		default:
 			return points.map(() => none(null));
@@ -424,6 +441,7 @@ function mergeReadings(
 			...point,
 			value: readings[i]?.value ?? null,
 			direction: readings[i]?.direction ?? null,
+			masked: readings[i]?.masked ?? false,
 			level: Math.min(level, old?.level ?? level),
 			fetchedAt: now,
 		});
@@ -523,7 +541,7 @@ export function shadeHexes(
 	// Only samples that can reach the screen take part.
 	const nearby: { sample: Sample; reach2: number }[] = [];
 	for (const sample of cache.values()) {
-		if (sample.value == null) continue;
+		if (sample.value == null && !sample.masked) continue;
 		const reach = sampleStep(sample.level) * SAMPLE_REACH;
 		if (sample.x < x0 - reach || sample.x > x1 + reach) continue;
 		if (sample.y < y0 - reach || sample.y > y1 + reach) continue;
@@ -551,13 +569,17 @@ export function shadeHexes(
 		}
 		if (!best.some((n) => n.d2 <= n.reach2)) return null;
 
-		// Blend for color; nearest for the number and arrow.
+		// Nearest to water: leave the hex empty rather than borrow from land.
 		const nearest = best[0].sample;
+		if (nearest.masked) return null;
+
+		// Blend for color (land samples only); nearest for the number and arrow.
 		let blended = nearest.value!;
 		if (best[0].d2 > 1e-18) {
 			let sum = 0;
 			let weights = 0;
 			for (const n of best) {
+				if (n.sample.masked) continue;
 				const w = 1 / n.d2;
 				sum += n.sample.value! * w;
 				weights += w;
