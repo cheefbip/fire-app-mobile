@@ -57,7 +57,7 @@ export const MapColors = {
     /** Text and wind arrows drawn on the map. */
     mapLabel: '#0f172a',
     mapLabelHalo: '#ffffffcc',
-    gridOpacity: 0.38,
+    gridOpacity: 0.1,
   },
   dark: {
     basemap: 'https://tiles.openfreemap.org/styles/dark',
@@ -80,7 +80,7 @@ export const MapColors = {
     mapLabel: '#f1f5f9',
     mapLabelHalo: '#0f172acc',
     // Colored cells read stronger on dark tiles, so they need less opacity.
-    gridOpacity: 0.32,
+    gridOpacity: 0.08,
   },
 } as const;
 

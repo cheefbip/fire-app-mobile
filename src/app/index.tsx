@@ -20,14 +20,18 @@ import {
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
-import { MapHelper } from "@/components/map/map-helper";
+import { MapHelper, type WindStyle } from "@/components/map/map-helper";
 import { MapLegend } from "@/components/map/map-legend";
 import { BottomTabInset } from "@/constants/theme";
 import { useMapTheme } from "@/hooks/use-map-theme";
 import { useAircraft } from "@/lib/aircraft";
-import { HexLayer, type HexStatus } from "@/components/map/hex-overlay";
+import {
+	HexMapLayers,
+	WindParticleLayer,
+} from "@/components/map/hex-overlay";
 import {
 	getCondition,
+	useConditionSamples,
 	type ConditionId,
 	type MapView,
 } from "@/lib/conditions";
@@ -551,15 +555,17 @@ export default function HomeScreen() {
 	const [showFires, setShowFires] = useState(true);
 	const [conditionId, setConditionId] = useState<ConditionId | null>(null);
 	const [helperExpanded, setHelperExpanded] = useState(false);
+	const [windStyle, setWindStyle] = useState<WindStyle>("particles");
+	const [showGridLabels, setShowGridLabels] = useState(true);
 
 	const condition = getCondition(conditionId);
 	const { aircraft, error: aircraftError } = useAircraft(showPlanes, bounds);
-	// Hex data lives in <HexLayer> so new data re-renders only the overlay;
-	// this screen just tracks loading/error for the legend card.
-	const [gridStatus, setGridStatus] = useState<HexStatus>({
-		loading: false,
-		error: "",
-	});
+	// Samples for grid conditions, drawn as map layers by <HexMapLayers>.
+	const {
+		samples: gridSamples,
+		loading: gridLoading,
+		error: gridError,
+	} = useConditionSamples(condition, bounds, zoom);
 	// Live map position for the hex overlay. Kept out of state so map movement
 	// re-renders only the overlay, not this whole screen.
 	const [viewStore] = useState(() => createMapViewStore(INITIAL_VIEW));
@@ -767,6 +773,19 @@ export default function HomeScreen() {
 					</RasterSource>
 				)}
 
+				{/* Condition grid, drawn by the map on the GPU under the fires. */}
+				<HexMapLayers
+					condition={condition}
+					samples={gridSamples}
+					bounds={bounds}
+					zoom={zoom}
+					windStyle={windStyle}
+					showLabels={showGridLabels}
+					fillOpacity={map.gridOpacity}
+					labelColor={map.mapLabel}
+					haloColor={map.mapLabelHalo}
+				/>
+
 				{/* Planes stay mounted (empty when off) so they always draw on top. */}
 				<GeoJSONSource id="aircraft" data={aircraft}>
 					<Layer
@@ -804,17 +823,13 @@ export default function HomeScreen() {
 				</GeoJSONSource>
 			</Map>
 
-			{/* Fixed on-screen honeycomb; the map moves underneath it. */}
-			{/* Stays mounted for every layer so downloaded data survives switching. */}
-			<HexLayer
+			{/* Animated wind particles over the map (hidden while it moves). */}
+			<WindParticleLayer
 				condition={condition}
-				bounds={bounds}
-				zoom={zoom}
-				onStatusChange={setGridStatus}
+				samples={gridSamples}
 				view={viewStore}
-				fillOpacity={map.gridOpacity}
-				borderColor={map.border}
-				labelColor={map.mapLabel}
+				windStyle={windStyle}
+				color={map.mapLabel}
 			/>
 
 			<View
@@ -892,8 +907,8 @@ export default function HomeScreen() {
 				<MapLegend
 					bottom={bottomOffset}
 					condition={condition}
-					conditionLoading={gridStatus.loading}
-					conditionError={gridStatus.error}
+					conditionLoading={gridLoading}
+					conditionError={gridError}
 					planeCount={showPlanes ? aircraft.features.length : null}
 					planeError={aircraftError}
 				/>
@@ -904,6 +919,10 @@ export default function HomeScreen() {
 				showPlanes={showPlanes}
 				showFires={showFires}
 				condition={conditionId}
+				windStyle={windStyle}
+				onWindStyleChange={setWindStyle}
+				showLabels={showGridLabels}
+				onToggleLabels={() => setShowGridLabels((v) => !v)}
 				onTogglePlanes={() => setShowPlanes((v) => !v)}
 				onToggleFires={() => setShowFires((v) => !v)}
 				onSelectCondition={setConditionId}

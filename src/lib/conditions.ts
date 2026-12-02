@@ -30,6 +30,12 @@ type BaseCondition = {
 export type GridCondition = BaseCondition & {
 	kind: "grid";
 	stops: Stop[];
+	/**
+	 * "hex" (default): colored cells with a number in each.
+	 * "arrows": no cells or numbers, just one arrow per spot, sized by the
+	 * value. Needs a direction, so it's for wind.
+	 */
+	display?: "hex" | "arrows";
 };
 
 /** "raster" conditions are image tiles from a public map service. */
@@ -90,8 +96,9 @@ export const CONDITIONS: Condition[] = [
 		kind: "grid",
 		label: "Wind (mph)",
 		icon: { ios: "wind", android: "air", web: "air" },
-		source: "Open-Meteo, 10 m wind",
+		source: "Open-Meteo, 10 m wind · faster, longer = stronger",
 		stops: WIND_STOPS,
+		display: "arrows",
 	},
 	{
 		id: "airQuality",
@@ -482,6 +489,8 @@ export type HexShade = {
 	/** Blended from the nearest samples. */
 	color: string;
 	/** The single nearest sample's value. Never interpolated. */
+	value: number;
+	/** `value` formatted for display. */
 	label: string;
 	/** The nearest sample's wind direction ("from", degrees), if it has one. */
 	direction: number | null;
@@ -525,20 +534,39 @@ export function shadeHexes(
 	height: number,
 	hexes: ScreenHex[],
 ): (HexShade | null)[] {
-	if (!cache?.size || width <= 0 || height <= 0) return hexes.map(() => null);
-
+	if (width <= 0 || height <= 0) return hexes.map(() => null);
 	// Screen point -> mercator. Linear because the map never rotates or tilts.
 	const rpp = radiansPerPx(view.zoom);
 	const mx = view.center[0] * DEG;
 	const my = toMercY(view.center[1]);
 	const toX = (px: number) => mx + (px - width / 2) * rpp;
 	const toY = (py: number) => my - (py - height / 2) * rpp;
-	const x0 = toX(0);
-	const x1 = toX(width);
-	const y0 = toY(height);
-	const y1 = toY(0);
+	return shadeMercator(
+		condition,
+		cache,
+		hexes.map((hex) => ({ x: toX(hex.cx), y: toY(hex.cy) })),
+		{ x0: toX(0), x1: toX(width), y0: toY(height), y1: toY(0) },
+	);
+}
 
-	// Only samples that can reach the screen take part.
+/** A point in Web Mercator radians. */
+export type MercPoint = { x: number; y: number };
+export type MercRect = { x0: number; x1: number; y0: number; y1: number };
+
+/**
+ * Same as shadeHexes, for points already in Web Mercator. `rect` is the area
+ * the points cover; only samples that can reach it are considered.
+ */
+export function shadeMercator(
+	condition: GridCondition,
+	cache: SampleCache | undefined,
+	points: MercPoint[],
+	rect: MercRect,
+): (HexShade | null)[] {
+	if (!cache?.size) return points.map(() => null);
+	const { x0, x1, y0, y1 } = rect;
+
+	// Only samples that can reach the area take part.
 	const nearby: { sample: Sample; reach2: number }[] = [];
 	for (const sample of cache.values()) {
 		if (sample.value == null && !sample.masked) continue;
@@ -547,11 +575,9 @@ export function shadeHexes(
 		if (sample.y < y0 - reach || sample.y > y1 + reach) continue;
 		nearby.push({ sample, reach2: reach * reach });
 	}
-	if (!nearby.length) return hexes.map(() => null);
+	if (!nearby.length) return points.map(() => null);
 
-	return hexes.map((hex) => {
-		const x = toX(hex.cx);
-		const y = toY(hex.cy);
+	return points.map(({ x, y }) => {
 		if (Math.abs(x) > Math.PI || Math.abs(y) > MAX_MERC_Y) return null;
 
 		// The few nearest samples, closest first.
@@ -587,13 +613,60 @@ export function shadeHexes(
 			blended = sum / weights;
 		}
 
+		// Arrows blend too, so they turn and grow smoothly as the map moves
+		// instead of snapping when a different sample becomes the nearest.
+		// Direction averages the wind as vectors (so 350° and 10° give 0°, not
+		// 180°); size uses the blended speed.
+		if (condition.display === "arrows") {
+			let u = 0;
+			let v = 0;
+			for (const n of best) {
+				const s = n.sample;
+				if (s.masked || s.direction == null || s.value == null) continue;
+				const w = 1 / Math.max(n.d2, 1e-18);
+				// Weighted by speed too, so a calm sample's direction counts for little.
+				u += Math.sin(s.direction * DEG) * s.value * w;
+				v += Math.cos(s.direction * DEG) * s.value * w;
+			}
+			const direction =
+				u === 0 && v === 0
+					? nearest.direction
+					: (Math.atan2(u, v) / DEG + 360) % 360;
+			return {
+				color: colorFor(blended, condition.stops),
+				value: blended,
+				label: formatValue(condition.id, blended),
+				direction,
+			};
+		}
+
 		return {
 			color: colorFor(blended, condition.stops),
+			value: nearest.value!,
 			label: formatValue(condition.id, nearest.value!),
 			direction: nearest.direction,
 		};
 	});
 }
+
+// --- Map-anchored hexes -------------------------------------------------------
+
+/** Hex width in Mercator radians at a zoom: HEX_WIDTH_PX at the sample level's zoom. */
+export function hexWidthRadians(zoom: number) {
+	return HEX_WIDTH_PX * radiansPerPx(sampleLevel(zoom));
+}
+
+/** The bounds as a Mercator rectangle. */
+export function boundsRect(bounds: Bounds): MercRect {
+	return viewRect(bounds);
+}
+
+/** Mercator radians -> [lon, lat]. */
+export function toLonLat(x: number, y: number): [number, number] {
+	return [x / DEG, fromMercY(y)];
+}
+
+export const MERC_LIMIT_Y = MAX_MERC_Y;
 
 // --- Hook -------------------------------------------------------------------
 
