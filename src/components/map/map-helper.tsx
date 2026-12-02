@@ -37,6 +37,9 @@ type Props = {
   condition: ConditionId | null;
   windStyle: WindStyle;
   showLabels: boolean;
+  /** Colored hex cells (the model grid) for hex overlays. */
+  showCells: boolean;
+  onToggleCells: () => void;
   /** AirNow monitoring stations, with the Air quality layer. */
   showStations: boolean;
   onToggleStations: () => void;
@@ -68,6 +71,8 @@ export function MapHelper({
   condition,
   windStyle,
   showLabels,
+  showCells,
+  onToggleCells,
   showStations,
   onToggleStations,
   onTogglePlanes,
@@ -159,12 +164,25 @@ export function MapHelper({
                 <>
                   <SectionTitle>Display</SectionTitle>
                   <SwitchRow
-                    icon={{ ios: "number", android: "pin", web: "pin" }}
-                    label="Numbers"
-                    hint="Value in each hex"
-                    value={showLabels}
-                    onValueChange={onToggleLabels}
+                    icon={{
+                      ios: "hexagon",
+                      android: "hexagon",
+                      web: "hexagon",
+                    }}
+                    label="Hex cells"
+                    hint="Open-Meteo model grid"
+                    value={showCells}
+                    onValueChange={onToggleCells}
                   />
+                  {showCells && (
+                    <SwitchRow
+                      icon={{ ios: "number", android: "pin", web: "pin" }}
+                      label="Numbers"
+                      hint="Value in each hex"
+                      value={showLabels}
+                      onValueChange={onToggleLabels}
+                    />
+                  )}
                   {condition === "airQuality" && (
                     <SwitchRow
                       icon={{

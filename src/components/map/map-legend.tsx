@@ -17,6 +17,8 @@ type Props = {
   conditionError: string;
   /** A second source line for the overlay, e.g. stations shown on top of it. */
   extraSource?: string;
+  /** False when the overlay's own data (e.g. hex cells) is hidden, so its source isn't shown. */
+  showSource?: boolean;
   planeCount: number | null;
   planeError: string;
 };
@@ -37,6 +39,7 @@ export function MapLegend({
   conditionLoading,
   conditionError,
   extraSource,
+  showSource = true,
   planeCount,
   planeError,
 }: Props) {
@@ -89,12 +92,14 @@ export function MapLegend({
             </View>
           )}
 
-          <Text
-            numberOfLines={1}
-            style={[styles.source, { color: map.textSubtle }]}
-          >
-            {condition.source}
-          </Text>
+          {showSource && (
+            <Text
+              numberOfLines={1}
+              style={[styles.source, { color: map.textSubtle }]}
+            >
+              {condition.source}
+            </Text>
+          )}
           {!!extraSource && (
             <Text
               numberOfLines={1}

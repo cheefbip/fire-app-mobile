@@ -51,10 +51,10 @@ export const MapColors = {
     /** Highlight text, e.g. "Show technical details". */
     accent: '#b45309',
     error: '#b91c1c',
-    /** Selected controls. Red is kept for fire data, so this is blue. */
-    active: '#2563eb',
+    /** Selected controls: red-orange, a shade apart from fire red. */
+    active: '#e4572e',
     onActive: '#ffffff',
-    spinner: '#2563eb',
+    spinner: '#e4572e',
     /** Fire icon in the status chip. */
     fire: '#dc2626',
     /** Text and wind arrows drawn on the map. */
@@ -77,9 +77,9 @@ export const MapColors = {
     buttonStrong: '#475569',
     accent: '#ffd166',
     error: '#fca5a5',
-    active: '#3b82f6',
+    active: '#f0643a',
     onActive: '#ffffff',
-    spinner: '#93c5fd',
+    spinner: '#fb9470',
     fire: '#f87171',
     mapLabel: '#f1f5f9',
     mapLabelHalo: '#0f172acc',

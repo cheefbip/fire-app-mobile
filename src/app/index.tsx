@@ -555,17 +555,24 @@ export default function HomeScreen() {
   const [helperExpanded, setHelperExpanded] = useState(false);
   const [windStyle, setWindStyle] = useState<WindStyle>("particles");
   const [showGridLabels, setShowGridLabels] = useState(true);
+  const [showCells, setShowCells] = useState(true);
   const [showStations, setShowStations] = useState(true);
   const [selectedStation, setSelectedStation] = useState<Station | null>(null);
 
   const condition = getCondition(conditionId);
   const { aircraft, error: aircraftError } = useAircraft(showPlanes, bounds);
   // Samples for grid conditions, drawn as map layers by <HexMapLayers>.
+  // With hex cells switched off (stations only), nothing is fetched or drawn;
+  // wind always uses its samples for particles and strokes.
+  const gridCondition =
+    condition?.kind === "grid" && (showCells || condition.display === "arrows")
+      ? condition
+      : null;
   const {
     samples: gridSamples,
     loading: gridLoading,
     error: gridError,
-  } = useConditionSamples(condition, bounds, zoom);
+  } = useConditionSamples(gridCondition, bounds, zoom);
   // Live map position for the hex overlay. Kept out of state so map movement
   // re-renders only the overlay, not this whole screen.
   const [viewStore] = useState(() => createMapViewStore(INITIAL_VIEW));
@@ -791,7 +798,7 @@ export default function HomeScreen() {
 
         {/* Condition grid, drawn by the map on the GPU under the fires. */}
         <HexMapLayers
-          condition={condition}
+          condition={gridCondition}
           samples={gridSamples}
           bounds={bounds}
           zoom={zoom}
@@ -886,6 +893,7 @@ export default function HomeScreen() {
             conditionLoading={gridLoading || stationsLoading}
             conditionError={gridError || stationsError}
             extraSource={stationsOn ? "Dots: EPA AirNow stations" : undefined}
+            showSource={condition?.kind !== "grid" || gridCondition !== null}
             planeCount={showPlanes ? aircraft.features.length : null}
             planeError={aircraftError}
           />
@@ -903,6 +911,8 @@ export default function HomeScreen() {
         windStyle={windStyle}
         onWindStyleChange={setWindStyle}
         showLabels={showGridLabels}
+        showCells={showCells}
+        onToggleCells={() => setShowCells((v) => !v)}
         onToggleLabels={() => setShowGridLabels((v) => !v)}
         showStations={showStations}
         onToggleStations={() => setShowStations((v) => !v)}
