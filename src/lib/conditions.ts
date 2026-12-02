@@ -18,7 +18,10 @@ type BaseCondition = {
 	id: ConditionId;
 	label: string;
 	icon: SymbolViewProps["name"];
+	/** Data credit and details, shown on the legend card. */
 	source: string;
+	/** The API or service the data comes from, shown in the layers panel. */
+	provider: string;
 	/** Color key shown in the map legend. Leave out for layers that don't need one. */
 	legend?: { color: string; label: string }[];
 };
@@ -96,7 +99,8 @@ export const CONDITIONS: Condition[] = [
 		kind: "grid",
 		label: "Wind (mph)",
 		icon: { ios: "wind", android: "air", web: "air" },
-		source: "Open-Meteo, 10 m wind · faster, longer = stronger",
+		source: "Open-Meteo, 10 m wind",
+		provider: "Open-Meteo Forecast API",
 		stops: WIND_STOPS,
 		display: "arrows",
 	},
@@ -106,6 +110,7 @@ export const CONDITIONS: Condition[] = [
 		label: "Air quality",
 		icon: { ios: "aqi.medium", android: "masks", web: "masks" },
 		source: "Open-Meteo, US AQI",
+		provider: "Open-Meteo Air Quality API",
 		stops: AQI_STOPS,
 		legend: [
 			{ color: "#00e400", label: "0–50" },
@@ -126,6 +131,7 @@ export const CONDITIONS: Condition[] = [
 			web: "warning",
 		},
 		source: "NOAA SPC Day 1 fire weather outlook (US only)",
+		provider: "NOAA Storm Prediction Center",
 		// ArcGIS MapServer export: one 256px image per tile, using the service's own colors.
 		tiles:
 			"https://mapservices.weather.noaa.gov/vector/rest/services/fire_weather/SPC_firewx/MapServer/export" +
@@ -148,6 +154,7 @@ export const CONDITIONS: Condition[] = [
 			web: "humidity_percentage",
 		},
 		source: "Open-Meteo, total column water vapor",
+		provider: "Open-Meteo Forecast API",
 		stops: VAPOR_STOPS,
 		legend: [
 			{ color: VAPOR_STOPS[0][1], label: "Dry" },
@@ -160,6 +167,7 @@ export const CONDITIONS: Condition[] = [
 		label: "Soil wetness",
 		icon: { ios: "drop.fill", android: "water_drop", web: "water_drop" },
 		source: "Open-Meteo, soil moisture 0–1 cm",
+		provider: "Open-Meteo Forecast API",
 		stops: SOIL_STOPS,
 		legend: [
 			{ color: SOIL_STOPS[0][1], label: "Dry" },
@@ -172,6 +180,7 @@ export const CONDITIONS: Condition[] = [
 		label: "Vegetation",
 		icon: { ios: "leaf.fill", android: "eco", web: "eco" },
 		source: "NASA GIBS, MODIS 8-day NDVI",
+		provider: "NASA GIBS",
 		// GIBS WMS returns the most recent available image when TIME is omitted.
 		tiles:
 			"https://gibs.earthdata.nasa.gov/wms/epsg3857/best/wms.cgi" +

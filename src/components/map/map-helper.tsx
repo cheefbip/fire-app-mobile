@@ -31,9 +31,9 @@ type Props = {
   onExpandedChange?: (expanded: boolean) => void;
 };
 
-const WIND_STYLES: { id: WindStyle; label: string; hint: string }[] = [
-  { id: "particles", label: "Particles", hint: "Animated flow" },
-  { id: "strokes", label: "Strokes", hint: "Still, lighter on battery" },
+const WIND_STYLES: { id: WindStyle; label: string }[] = [
+  { id: "particles", label: "Particles" },
+  { id: "strokes", label: "Strokes" },
 ];
 
 /**
@@ -111,7 +111,7 @@ export function MapHelper({
                 key={c.id}
                 icon={c.icon}
                 label={c.label}
-                hint={c.source}
+                hint={c.provider}
                 active={condition === c.id}
                 onPress={() => onSelectCondition(c.id)}
               />
@@ -157,14 +157,6 @@ export function MapHelper({
                         >
                           {s.label}
                         </Text>
-                        <Text
-                          style={[
-                            styles.segmentHint,
-                            { color: active ? map.onActive : map.textSubtle },
-                          ]}
-                        >
-                          {s.hint}
-                        </Text>
                       </Pressable>
                     );
                   })}
@@ -176,7 +168,7 @@ export function MapHelper({
             <SwitchRow
               icon={{ ios: "airplane", android: "flight", web: "flight" }}
               label="Aircraft"
-              hint="Live positions from adsb.fi"
+              hint="adsb.fi"
               value={showPlanes}
               onValueChange={onTogglePlanes}
             />
@@ -425,10 +417,6 @@ const styles = StyleSheet.create({
   segmentLabel: {
     fontSize: 14,
     fontWeight: "600",
-  },
-  segmentHint: {
-    fontSize: 10,
-    marginTop: 1,
   },
   switchRow: {
     flexDirection: "row",
