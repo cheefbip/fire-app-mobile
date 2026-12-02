@@ -1,6 +1,6 @@
 import { SymbolView, type SymbolViewProps } from "expo-symbols";
-import { useState } from "react";
 import {
+  Linking,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -9,26 +9,42 @@ import {
   View,
 } from "react-native";
 
+import { MapSurface } from "@/constants/theme";
 import { useMapTheme } from "@/hooks/use-map-theme";
 import { CONDITIONS, type ConditionId } from "@/lib/conditions";
+
+const OSM_COPYRIGHT_URL = "https://www.openstreetmap.org/copyright";
 
 /** How the wind layer is drawn. */
 export type WindStyle = "particles" | "strokes";
 
+/** How far back fire detections go, in hours. */
+export const FIRE_RANGES = [
+  { hours: 24, label: "24h" },
+  { hours: 48, label: "48h" },
+  { hours: 168, label: "7 days" },
+] as const;
+
 type Props = {
   bottom: number;
+  /** The layers panel is open. Controlled, so the status chip can open it too. */
+  expanded: boolean;
+  onExpandedChange: (expanded: boolean) => void;
   showPlanes: boolean;
   showFires: boolean;
+  fireHours: number;
+  onFireHoursChange: (hours: number) => void;
   condition: ConditionId | null;
   windStyle: WindStyle;
   showLabels: boolean;
+  /** AirNow monitoring stations, with the Air quality layer. */
+  showStations: boolean;
+  onToggleStations: () => void;
   onTogglePlanes: () => void;
   onToggleLabels: () => void;
   onToggleFires: () => void;
   onSelectCondition: (id: ConditionId | null) => void;
   onWindStyleChange: (style: WindStyle) => void;
-  /** Lets the screen hide other overlays while the layers panel is open. */
-  onExpandedChange?: (expanded: boolean) => void;
 };
 
 const WIND_STYLES: { id: WindStyle; label: string }[] = [
@@ -37,31 +53,30 @@ const WIND_STYLES: { id: WindStyle; label: string }[] = [
 ];
 
 /**
- * Floating map controls, bottom-right just above the tab bar: fires on/off,
- * and a layers button that opens a panel with every other map layer
- * (overlays, wind style, aircraft).
+ * The layers button, bottom-right just above the tab bar, and the panel it
+ * opens with every map layer: fires and their time range, overlays, wind
+ * style, aircraft.
  */
 export function MapHelper({
   bottom,
+  expanded,
+  onExpandedChange: setExpanded,
   showPlanes,
   showFires,
+  fireHours,
+  onFireHoursChange,
   condition,
   windStyle,
   showLabels,
+  showStations,
+  onToggleStations,
   onTogglePlanes,
   onToggleLabels,
   onToggleFires,
   onSelectCondition,
   onWindStyleChange,
-  onExpandedChange,
 }: Props) {
   const map = useMapTheme();
-  const [expanded, setExpandedState] = useState(false);
-
-  const setExpanded = (value: boolean) => {
-    setExpandedState(value);
-    onExpandedChange?.(value);
-  };
 
   return (
     <View style={[styles.root, { bottom }]} pointerEvents="box-none">
@@ -95,6 +110,27 @@ export function MapHelper({
             style={styles.panelBody}
             contentContainerStyle={styles.panelContent}
           >
+            <SectionTitle>Fires</SectionTitle>
+            <SwitchRow
+              icon={{
+                ios: "flame.fill",
+                android: "local_fire_department",
+                web: "local_fire_department",
+              }}
+              label="Active fires"
+              hint="NASA FIRMS, WFIGS perimeters"
+              value={showFires}
+              onValueChange={onToggleFires}
+            />
+            <Segmented
+              options={FIRE_RANGES.map((r) => ({
+                id: r.hours,
+                label: r.label,
+              }))}
+              value={fireHours}
+              onChange={onFireHoursChange}
+            />
+
             <SectionTitle>Overlays</SectionTitle>
             <OptionRow
               icon={{
@@ -129,38 +165,30 @@ export function MapHelper({
                     value={showLabels}
                     onValueChange={onToggleLabels}
                   />
+                  {condition === "airQuality" && (
+                    <SwitchRow
+                      icon={{
+                        ios: "sensor.fill",
+                        android: "sensors",
+                        web: "sensors",
+                      }}
+                      label="Monitoring stations"
+                      hint="EPA AirNow"
+                      value={showStations}
+                      onValueChange={onToggleStations}
+                    />
+                  )}
                 </>
               )}
 
             {condition === "wind" && (
               <>
                 <SectionTitle>Wind style</SectionTitle>
-                <View style={[styles.segment, { backgroundColor: map.button }]}>
-                  {WIND_STYLES.map((s) => {
-                    const active = windStyle === s.id;
-                    return (
-                      <Pressable
-                        key={s.id}
-                        onPress={() => onWindStyleChange(s.id)}
-                        accessibilityRole="button"
-                        accessibilityState={{ selected: active }}
-                        style={[
-                          styles.segmentItem,
-                          active && { backgroundColor: map.active },
-                        ]}
-                      >
-                        <Text
-                          style={[
-                            styles.segmentLabel,
-                            { color: active ? map.onActive : map.text },
-                          ]}
-                        >
-                          {s.label}
-                        </Text>
-                      </Pressable>
-                    );
-                  })}
-                </View>
+                <Segmented
+                  options={WIND_STYLES}
+                  value={windStyle}
+                  onChange={onWindStyleChange}
+                />
               </>
             )}
 
@@ -172,28 +200,32 @@ export function MapHelper({
               value={showPlanes}
               onValueChange={onTogglePlanes}
             />
+
+            {/* Basemap credits (required by OpenStreetMap), in place of the map's own (i) button. */}
+            <Pressable
+              onPress={() => Linking.openURL(OSM_COPYRIGHT_URL)}
+              accessibilityRole="link"
+              accessibilityLabel="Map data credits"
+              style={({ pressed }) => [
+                styles.credits,
+                pressed && styles.pressed,
+              ]}
+            >
+              <Text style={[styles.creditsText, { color: map.textSubtle }]}>
+                Map data: OpenFreeMap · © OpenMapTiles · © OpenStreetMap
+                contributors
+              </Text>
+            </Pressable>
           </ScrollView>
         </View>
       )}
 
-      <View style={styles.stack}>
-        <HelperButton
-          label="Toggle fires"
-          icon={{
-            ios: "flame.fill",
-            android: "local_fire_department",
-            web: "local_fire_department",
-          }}
-          active={showFires}
-          onPress={onToggleFires}
-        />
-        <HelperButton
-          label="Map layers"
-          icon={{ ios: "square.3.layers.3d", android: "layers", web: "layers" }}
-          active={expanded || condition !== null || showPlanes}
-          onPress={() => setExpanded(!expanded)}
-        />
-      </View>
+      <HelperButton
+        label="Map layers"
+        icon={{ ios: "square.3.layers.3d", android: "layers", web: "layers" }}
+        active={expanded}
+        onPress={() => setExpanded(!expanded)}
+      />
     </View>
   );
 }
@@ -204,6 +236,47 @@ function SectionTitle({ children }: { children: string }) {
     <Text style={[styles.sectionTitle, { color: map.textSubtle }]}>
       {children}
     </Text>
+  );
+}
+
+/** A row of mutually exclusive choices. */
+function Segmented<T extends string | number>({
+  options,
+  value,
+  onChange,
+}: {
+  options: readonly { id: T; label: string }[];
+  value: T;
+  onChange: (value: T) => void;
+}) {
+  const map = useMapTheme();
+  return (
+    <View style={[styles.segment, { backgroundColor: map.button }]}>
+      {options.map((option) => {
+        const active = value === option.id;
+        return (
+          <Pressable
+            key={option.id}
+            onPress={() => onChange(option.id)}
+            accessibilityRole="button"
+            accessibilityState={{ selected: active }}
+            style={[
+              styles.segmentItem,
+              active && { backgroundColor: map.active },
+            ]}
+          >
+            <Text
+              style={[
+                styles.segmentLabel,
+                { color: active ? map.onActive : map.text },
+              ]}
+            >
+              {option.label}
+            </Text>
+          </Pressable>
+        );
+      })}
+    </View>
   );
 }
 
@@ -326,15 +399,12 @@ function HelperButton({
 const styles = StyleSheet.create({
   root: {
     position: "absolute",
-    right: 12,
-    left: 12,
+    right: MapSurface.inset,
+    left: MapSurface.inset,
     flexDirection: "row",
     alignItems: "flex-end",
     justifyContent: "flex-end",
     gap: 8,
-  },
-  stack: {
-    gap: 10,
   },
   button: {
     width: 48,
@@ -353,9 +423,15 @@ const styles = StyleSheet.create({
     flex: 1,
     maxWidth: 320,
     maxHeight: 520,
-    borderRadius: 16,
-    borderWidth: 1,
+    borderRadius: MapSurface.radius,
+    borderWidth: MapSurface.borderWidth,
     overflow: "hidden",
+    // Above the map's own logo and attribution, which Android draws raised.
+    elevation: 8,
+    shadowColor: "#000",
+    shadowOpacity: 0.3,
+    shadowRadius: 8,
+    shadowOffset: { width: 0, height: 2 },
   },
   panelHeader: {
     flexDirection: "row",
@@ -406,12 +482,13 @@ const styles = StyleSheet.create({
     borderRadius: 10,
     padding: 3,
     marginHorizontal: 8,
+    marginTop: 4,
     gap: 3,
   },
   segmentItem: {
     flex: 1,
     alignItems: "center",
-    paddingVertical: 7,
+    paddingVertical: 6,
     borderRadius: 8,
   },
   segmentLabel: {
@@ -424,6 +501,15 @@ const styles = StyleSheet.create({
     gap: 12,
     paddingVertical: 6,
     paddingHorizontal: 10,
+  },
+  credits: {
+    marginTop: 12,
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+  },
+  creditsText: {
+    fontSize: 10,
+    lineHeight: 14,
   },
   pressed: {
     opacity: 0.7,

@@ -51,9 +51,12 @@ export const MapColors = {
     /** Highlight text, e.g. "Show technical details". */
     accent: '#b45309',
     error: '#b91c1c',
-    active: '#dc2626',
+    /** Selected controls. Red is kept for fire data, so this is blue. */
+    active: '#2563eb',
     onActive: '#ffffff',
-    spinner: '#dc2626',
+    spinner: '#2563eb',
+    /** Fire icon in the status chip. */
+    fire: '#dc2626',
     /** Text and wind arrows drawn on the map. */
     mapLabel: '#0f172a',
     mapLabelHalo: '#ffffffcc',
@@ -74,9 +77,10 @@ export const MapColors = {
     buttonStrong: '#475569',
     accent: '#ffd166',
     error: '#fca5a5',
-    active: '#dc2626',
+    active: '#3b82f6',
     onActive: '#ffffff',
-    spinner: '#f87171',
+    spinner: '#93c5fd',
+    fire: '#f87171',
     mapLabel: '#f1f5f9',
     mapLabelHalo: '#0f172acc',
     // Colored cells read stronger on dark tiles, so they need less opacity.
@@ -85,6 +89,15 @@ export const MapColors = {
 } as const;
 
 export type MapPalette = (typeof MapColors)['light' | 'dark'];
+
+/** Shared shape for everything floating over the map, so the panels match. */
+export const MapSurface = {
+  radius: 14,
+  padding: 12,
+  borderWidth: 1,
+  /** Gap from the screen edges. */
+  inset: 12,
+} as const;
 
 export const Fonts = Platform.select({
   ios: {

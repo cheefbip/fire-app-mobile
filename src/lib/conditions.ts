@@ -22,7 +22,11 @@ type BaseCondition = {
 	source: string;
 	/** The API or service the data comes from, shown in the layers panel. */
 	provider: string;
-	/** Color key shown in the map legend. Leave out for layers that don't need one. */
+	/**
+	 * Category swatches for the map legend, for layers whose colors are
+	 * categories rather than a scale. Grid layers get a gradient bar from
+	 * their `stops` instead.
+	 */
 	legend?: { color: string; label: string }[];
 };
 
@@ -39,6 +43,13 @@ export type GridCondition = BaseCondition & {
 	 * value. Needs a direction, so it's for wind.
 	 */
 	display?: "hex" | "arrows";
+	/** Words for the low and high ends of the legend's gradient bar, e.g. Dry / Wet. */
+	ends?: [low: string, high: string];
+	/**
+	 * Legend shows one equal-width segment per color instead of a gradient,
+	 * for scales made of official categories (US AQI).
+	 */
+	categories?: boolean;
 };
 
 /** "raster" conditions are image tiles from a public map service. */
@@ -112,14 +123,7 @@ export const CONDITIONS: Condition[] = [
 		source: "Open-Meteo, US AQI",
 		provider: "Open-Meteo Air Quality API",
 		stops: AQI_STOPS,
-		legend: [
-			{ color: "#00e400", label: "0–50" },
-			{ color: "#ffff00", label: "51–100" },
-			{ color: "#ff7e00", label: "101–150" },
-			{ color: "#ff0000", label: "151–200" },
-			{ color: "#8f3f97", label: "201–300" },
-			{ color: "#7e0023", label: "301+" },
-		],
+		categories: true,
 	},
 	{
 		id: "fireDanger",
@@ -156,10 +160,7 @@ export const CONDITIONS: Condition[] = [
 		source: "Open-Meteo, total column water vapor",
 		provider: "Open-Meteo Forecast API",
 		stops: VAPOR_STOPS,
-		legend: [
-			{ color: VAPOR_STOPS[0][1], label: "Dry" },
-			{ color: VAPOR_STOPS[4][1], label: "Moist" },
-		],
+		ends: ["Dry", "Moist"],
 	},
 	{
 		id: "soilMoisture",
@@ -169,10 +170,7 @@ export const CONDITIONS: Condition[] = [
 		source: "Open-Meteo, soil moisture 0–1 cm",
 		provider: "Open-Meteo Forecast API",
 		stops: SOIL_STOPS,
-		legend: [
-			{ color: SOIL_STOPS[0][1], label: "Dry" },
-			{ color: SOIL_STOPS[5][1], label: "Wet" },
-		],
+		ends: ["Dry", "Wet"],
 	},
 	{
 		id: "vegetation",
@@ -261,7 +259,7 @@ function colorFor(value: number, stops: Stop[]) {
 	return stops[stops.length - 1][1];
 }
 
-function formatValue(id: ConditionId, value: number) {
+export function formatValue(id: ConditionId, value: number) {
 	return id === "soilMoisture"
 		? `${Math.round(value * 100)}%`
 		: String(Math.round(value));
