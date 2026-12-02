@@ -51,13 +51,20 @@ export const MapColors = {
     /** Highlight text, e.g. "Show technical details". */
     accent: '#b45309',
     error: '#b91c1c',
-    active: '#dc2626',
+    /** Status notes, e.g. a followed-fire notice. */
+    info: '#0369a1',
+    /** Perimeters with hotspots: their satellite-detection counts. */
+    perimeter: '#a21caf',
+    /** Selected controls: red-orange, a shade apart from fire red. */
+    active: '#e4572e',
     onActive: '#ffffff',
-    spinner: '#dc2626',
+    spinner: '#e4572e',
+    /** Fire icon in the status chip. */
+    fire: '#dc2626',
     /** Text and wind arrows drawn on the map. */
     mapLabel: '#0f172a',
     mapLabelHalo: '#ffffffcc',
-    gridOpacity: 0.38,
+    gridOpacity: 0.1,
   },
   dark: {
     basemap: 'https://tiles.openfreemap.org/styles/dark',
@@ -74,17 +81,29 @@ export const MapColors = {
     buttonStrong: '#475569',
     accent: '#ffd166',
     error: '#fca5a5',
-    active: '#dc2626',
+    info: '#bae6fd',
+    perimeter: '#e879f9',
+    active: '#f0643a',
     onActive: '#ffffff',
-    spinner: '#f87171',
+    spinner: '#fb9470',
+    fire: '#f87171',
     mapLabel: '#f1f5f9',
     mapLabelHalo: '#0f172acc',
     // Colored cells read stronger on dark tiles, so they need less opacity.
-    gridOpacity: 0.32,
+    gridOpacity: 0.08,
   },
 } as const;
 
 export type MapPalette = (typeof MapColors)['light' | 'dark'];
+
+/** Shared shape for everything floating over the map, so the panels match. */
+export const MapSurface = {
+  radius: 14,
+  padding: 12,
+  borderWidth: 1,
+  /** Gap from the screen edges. */
+  inset: 12,
+} as const;
 
 export const Fonts = Platform.select({
   ios: {

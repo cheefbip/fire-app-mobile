@@ -18,8 +18,15 @@ type BaseCondition = {
 	id: ConditionId;
 	label: string;
 	icon: SymbolViewProps["name"];
+	/** Data credit and details, shown on the legend card. */
 	source: string;
-	/** Color key shown in the map legend. Leave out for layers that don't need one. */
+	/** The API or service the data comes from, shown in the layers panel. */
+	provider: string;
+	/**
+	 * Category swatches for the map legend, for layers whose colors are
+	 * categories rather than a scale. Grid layers get a gradient bar from
+	 * their `stops` instead.
+	 */
 	legend?: { color: string; label: string }[];
 };
 
@@ -30,6 +37,19 @@ type BaseCondition = {
 export type GridCondition = BaseCondition & {
 	kind: "grid";
 	stops: Stop[];
+	/**
+	 * "hex" (default): colored cells with a number in each.
+	 * "arrows": no cells or numbers, just one arrow per spot, sized by the
+	 * value. Needs a direction, so it's for wind.
+	 */
+	display?: "hex" | "arrows";
+	/** Words for the low and high ends of the legend's gradient bar, e.g. Dry / Wet. */
+	ends?: [low: string, high: string];
+	/**
+	 * Legend shows one equal-width segment per color instead of a gradient,
+	 * for scales made of official categories (US AQI).
+	 */
+	categories?: boolean;
 };
 
 /** "raster" conditions are image tiles from a public map service. */
@@ -91,7 +111,9 @@ export const CONDITIONS: Condition[] = [
 		label: "Wind (mph)",
 		icon: { ios: "wind", android: "air", web: "air" },
 		source: "Open-Meteo, 10 m wind",
+		provider: "Open-Meteo Forecast API",
 		stops: WIND_STOPS,
+		display: "arrows",
 	},
 	{
 		id: "airQuality",
@@ -99,15 +121,9 @@ export const CONDITIONS: Condition[] = [
 		label: "Air quality",
 		icon: { ios: "aqi.medium", android: "masks", web: "masks" },
 		source: "Open-Meteo, US AQI",
+		provider: "Open-Meteo Air Quality API",
 		stops: AQI_STOPS,
-		legend: [
-			{ color: "#00e400", label: "0–50" },
-			{ color: "#ffff00", label: "51–100" },
-			{ color: "#ff7e00", label: "101–150" },
-			{ color: "#ff0000", label: "151–200" },
-			{ color: "#8f3f97", label: "201–300" },
-			{ color: "#7e0023", label: "301+" },
-		],
+		categories: true,
 	},
 	{
 		id: "fireDanger",
@@ -119,6 +135,7 @@ export const CONDITIONS: Condition[] = [
 			web: "warning",
 		},
 		source: "NOAA SPC Day 1 fire weather outlook (US only)",
+		provider: "NOAA Storm Prediction Center",
 		// ArcGIS MapServer export: one 256px image per tile, using the service's own colors.
 		tiles:
 			"https://mapservices.weather.noaa.gov/vector/rest/services/fire_weather/SPC_firewx/MapServer/export" +
@@ -141,11 +158,9 @@ export const CONDITIONS: Condition[] = [
 			web: "humidity_percentage",
 		},
 		source: "Open-Meteo, total column water vapor",
+		provider: "Open-Meteo Forecast API",
 		stops: VAPOR_STOPS,
-		legend: [
-			{ color: VAPOR_STOPS[0][1], label: "Dry" },
-			{ color: VAPOR_STOPS[4][1], label: "Moist" },
-		],
+		ends: ["Dry", "Moist"],
 	},
 	{
 		id: "soilMoisture",
@@ -153,11 +168,9 @@ export const CONDITIONS: Condition[] = [
 		label: "Soil wetness",
 		icon: { ios: "drop.fill", android: "water_drop", web: "water_drop" },
 		source: "Open-Meteo, soil moisture 0–1 cm",
+		provider: "Open-Meteo Forecast API",
 		stops: SOIL_STOPS,
-		legend: [
-			{ color: SOIL_STOPS[0][1], label: "Dry" },
-			{ color: SOIL_STOPS[5][1], label: "Wet" },
-		],
+		ends: ["Dry", "Wet"],
 	},
 	{
 		id: "vegetation",
@@ -165,6 +178,7 @@ export const CONDITIONS: Condition[] = [
 		label: "Vegetation",
 		icon: { ios: "leaf.fill", android: "eco", web: "eco" },
 		source: "NASA GIBS, MODIS 8-day NDVI",
+		provider: "NASA GIBS",
 		// GIBS WMS returns the most recent available image when TIME is omitted.
 		tiles:
 			"https://gibs.earthdata.nasa.gov/wms/epsg3857/best/wms.cgi" +
@@ -245,7 +259,7 @@ function colorFor(value: number, stops: Stop[]) {
 	return stops[stops.length - 1][1];
 }
 
-function formatValue(id: ConditionId, value: number) {
+export function formatValue(id: ConditionId, value: number) {
 	return id === "soilMoisture"
 		? `${Math.round(value * 100)}%`
 		: String(Math.round(value));
@@ -286,7 +300,16 @@ type SamplePoint = {
 	lat: number;
 };
 
-type Reading = { value: number | null; direction: number | null };
+type Reading = {
+	value: number | null;
+	direction: number | null;
+	/**
+	 * True when the point has no value by nature (soil moisture over water),
+	 * as opposed to missing data. Masked points blank out the hexes nearest
+	 * them instead of letting neighbors fill them in.
+	 */
+	masked?: boolean;
+};
 
 type Sample = SamplePoint &
 	Reading & {
@@ -392,7 +415,15 @@ async function fetchChunk(
 			const rows = await fetchOpenMeteo(FORECAST_URL, points, {
 				current: "soil_moisture_0_to_1cm",
 			});
-			return rows.map((r) => none(r.soil_moisture_0_to_1cm));
+			// Open-Meteo reports exactly 0 over oceans and large lakes. Real land
+			// never gets there (the Sahara reads ~0.01), so 0 means water. Lakes
+			// smaller than the model's grid (e.g. Lake Tahoe) count as land.
+			return rows.map((r) => {
+				const v = finite(r.soil_moisture_0_to_1cm);
+				return v === 0
+					? { value: null, direction: null, masked: true }
+					: none(v);
+			});
 		}
 		default:
 			return points.map(() => none(null));
@@ -424,6 +455,7 @@ function mergeReadings(
 			...point,
 			value: readings[i]?.value ?? null,
 			direction: readings[i]?.direction ?? null,
+			masked: readings[i]?.masked ?? false,
 			level: Math.min(level, old?.level ?? level),
 			fetchedAt: now,
 		});
@@ -464,6 +496,8 @@ export type HexShade = {
 	/** Blended from the nearest samples. */
 	color: string;
 	/** The single nearest sample's value. Never interpolated. */
+	value: number;
+	/** `value` formatted for display. */
 	label: string;
 	/** The nearest sample's wind direction ("from", degrees), if it has one. */
 	direction: number | null;
@@ -507,33 +541,50 @@ export function shadeHexes(
 	height: number,
 	hexes: ScreenHex[],
 ): (HexShade | null)[] {
-	if (!cache?.size || width <= 0 || height <= 0) return hexes.map(() => null);
-
+	if (width <= 0 || height <= 0) return hexes.map(() => null);
 	// Screen point -> mercator. Linear because the map never rotates or tilts.
 	const rpp = radiansPerPx(view.zoom);
 	const mx = view.center[0] * DEG;
 	const my = toMercY(view.center[1]);
 	const toX = (px: number) => mx + (px - width / 2) * rpp;
 	const toY = (py: number) => my - (py - height / 2) * rpp;
-	const x0 = toX(0);
-	const x1 = toX(width);
-	const y0 = toY(height);
-	const y1 = toY(0);
+	return shadeMercator(
+		condition,
+		cache,
+		hexes.map((hex) => ({ x: toX(hex.cx), y: toY(hex.cy) })),
+		{ x0: toX(0), x1: toX(width), y0: toY(height), y1: toY(0) },
+	);
+}
 
-	// Only samples that can reach the screen take part.
+/** A point in Web Mercator radians. */
+export type MercPoint = { x: number; y: number };
+export type MercRect = { x0: number; x1: number; y0: number; y1: number };
+
+/**
+ * Same as shadeHexes, for points already in Web Mercator. `rect` is the area
+ * the points cover; only samples that can reach it are considered.
+ */
+export function shadeMercator(
+	condition: GridCondition,
+	cache: SampleCache | undefined,
+	points: MercPoint[],
+	rect: MercRect,
+): (HexShade | null)[] {
+	if (!cache?.size) return points.map(() => null);
+	const { x0, x1, y0, y1 } = rect;
+
+	// Only samples that can reach the area take part.
 	const nearby: { sample: Sample; reach2: number }[] = [];
 	for (const sample of cache.values()) {
-		if (sample.value == null) continue;
+		if (sample.value == null && !sample.masked) continue;
 		const reach = sampleStep(sample.level) * SAMPLE_REACH;
 		if (sample.x < x0 - reach || sample.x > x1 + reach) continue;
 		if (sample.y < y0 - reach || sample.y > y1 + reach) continue;
 		nearby.push({ sample, reach2: reach * reach });
 	}
-	if (!nearby.length) return hexes.map(() => null);
+	if (!nearby.length) return points.map(() => null);
 
-	return hexes.map((hex) => {
-		const x = toX(hex.cx);
-		const y = toY(hex.cy);
+	return points.map(({ x, y }) => {
 		if (Math.abs(x) > Math.PI || Math.abs(y) > MAX_MERC_Y) return null;
 
 		// The few nearest samples, closest first.
@@ -551,13 +602,17 @@ export function shadeHexes(
 		}
 		if (!best.some((n) => n.d2 <= n.reach2)) return null;
 
-		// Blend for color; nearest for the number and arrow.
+		// Nearest to water: leave the hex empty rather than borrow from land.
 		const nearest = best[0].sample;
+		if (nearest.masked) return null;
+
+		// Blend for color (land samples only); nearest for the number and arrow.
 		let blended = nearest.value!;
 		if (best[0].d2 > 1e-18) {
 			let sum = 0;
 			let weights = 0;
 			for (const n of best) {
+				if (n.sample.masked) continue;
 				const w = 1 / n.d2;
 				sum += n.sample.value! * w;
 				weights += w;
@@ -565,13 +620,60 @@ export function shadeHexes(
 			blended = sum / weights;
 		}
 
+		// Arrows blend too, so they turn and grow smoothly as the map moves
+		// instead of snapping when a different sample becomes the nearest.
+		// Direction averages the wind as vectors (so 350° and 10° give 0°, not
+		// 180°); size uses the blended speed.
+		if (condition.display === "arrows") {
+			let u = 0;
+			let v = 0;
+			for (const n of best) {
+				const s = n.sample;
+				if (s.masked || s.direction == null || s.value == null) continue;
+				const w = 1 / Math.max(n.d2, 1e-18);
+				// Weighted by speed too, so a calm sample's direction counts for little.
+				u += Math.sin(s.direction * DEG) * s.value * w;
+				v += Math.cos(s.direction * DEG) * s.value * w;
+			}
+			const direction =
+				u === 0 && v === 0
+					? nearest.direction
+					: (Math.atan2(u, v) / DEG + 360) % 360;
+			return {
+				color: colorFor(blended, condition.stops),
+				value: blended,
+				label: formatValue(condition.id, blended),
+				direction,
+			};
+		}
+
 		return {
 			color: colorFor(blended, condition.stops),
+			value: nearest.value!,
 			label: formatValue(condition.id, nearest.value!),
 			direction: nearest.direction,
 		};
 	});
 }
+
+// --- Map-anchored hexes -------------------------------------------------------
+
+/** Hex width in Mercator radians at a zoom: HEX_WIDTH_PX at the sample level's zoom. */
+export function hexWidthRadians(zoom: number) {
+	return HEX_WIDTH_PX * radiansPerPx(sampleLevel(zoom));
+}
+
+/** The bounds as a Mercator rectangle. */
+export function boundsRect(bounds: Bounds): MercRect {
+	return viewRect(bounds);
+}
+
+/** Mercator radians -> [lon, lat]. */
+export function toLonLat(x: number, y: number): [number, number] {
+	return [x / DEG, fromMercY(y)];
+}
+
+export const MERC_LIMIT_Y = MAX_MERC_Y;
 
 // --- Hook -------------------------------------------------------------------
 

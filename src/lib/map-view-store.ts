@@ -8,6 +8,12 @@ export type MapViewStore = {
   /** `immediate` skips the throttle, e.g. for the final position after a gesture. */
   set: (view: MapView, immediate?: boolean) => void;
   subscribe: (listener: () => void) => () => void;
+  /**
+   * Every camera change, unthrottled (once per map frame while it moves).
+   * For things that must stay glued to the map, like wind particles; keep
+   * the listener cheap.
+   */
+  subscribeLive: (listener: (view: MapView) => void) => () => void;
 };
 
 /**
@@ -21,6 +27,7 @@ export function createMapViewStore(initial: MapView): MapViewStore {
   let lastEmit = 0;
   let timer: ReturnType<typeof setTimeout> | null = null;
   const listeners = new Set<() => void>();
+  const liveListeners = new Set<(view: MapView) => void>();
 
   const emit = () => {
     timer = null;
@@ -33,6 +40,7 @@ export function createMapViewStore(initial: MapView): MapViewStore {
     get: () => published,
     set(view, immediate = false) {
       latest = view;
+      liveListeners.forEach((listener) => listener(view));
       if (immediate) {
         if (timer) clearTimeout(timer);
         emit();
@@ -47,6 +55,12 @@ export function createMapViewStore(initial: MapView): MapViewStore {
       listeners.add(listener);
       return () => {
         listeners.delete(listener);
+      };
+    },
+    subscribeLive(listener) {
+      liveListeners.add(listener);
+      return () => {
+        liveListeners.delete(listener);
       };
     },
   };
