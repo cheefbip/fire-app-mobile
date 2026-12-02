@@ -51,6 +51,10 @@ export const MapColors = {
     /** Highlight text, e.g. "Show technical details". */
     accent: '#b45309',
     error: '#b91c1c',
+    /** Status notes, e.g. a followed-fire notice. */
+    info: '#0369a1',
+    /** Perimeters with hotspots: their satellite-detection counts. */
+    perimeter: '#a21caf',
     /** Selected controls: red-orange, a shade apart from fire red. */
     active: '#e4572e',
     onActive: '#ffffff',
@@ -77,6 +81,8 @@ export const MapColors = {
     buttonStrong: '#475569',
     accent: '#ffd166',
     error: '#fca5a5',
+    info: '#bae6fd',
+    perimeter: '#e879f9',
     active: '#f0643a',
     onActive: '#ffffff',
     spinner: '#fb9470',

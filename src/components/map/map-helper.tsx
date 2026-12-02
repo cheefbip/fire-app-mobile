@@ -1,5 +1,6 @@
 import { SymbolView, type SymbolViewProps } from "expo-symbols";
 import {
+  ActivityIndicator,
   Linking,
   Pressable,
   ScrollView,
@@ -21,7 +22,7 @@ export type WindStyle = "particles" | "strokes";
 /** How far back fire detections go, in hours. */
 export const FIRE_RANGES = [
   { hours: 24, label: "24h" },
-  { hours: 48, label: "48h" },
+  { hours: 72, label: "3 days" },
   { hours: 168, label: "7 days" },
 ] as const;
 
@@ -30,6 +31,14 @@ type Props = {
   /** The layers panel is open. Controlled, so the status chip can open it too. */
   expanded: boolean;
   onExpandedChange: (expanded: boolean) => void;
+  /** Finding the device location; the locate button shows a spinner. */
+  locating: boolean;
+  onLocate: () => void;
+  /** Opens the fire search list. */
+  onFindFire: () => void;
+  /** Opens followed fires and notification settings. */
+  onFollowing: () => void;
+  followingCount: number;
   showPlanes: boolean;
   showFires: boolean;
   fireHours: number;
@@ -56,14 +65,19 @@ const WIND_STYLES: { id: WindStyle; label: string }[] = [
 ];
 
 /**
- * The layers button, bottom-right just above the tab bar, and the panel it
- * opens with every map layer: fires and their time range, overlays, wind
- * style, aircraft.
+ * Floating map controls, bottom-right just above the tab bar: find a fire,
+ * followed fires, your location, and the layers button with the panel it
+ * opens (fires and their time range, overlays, wind style, aircraft).
  */
 export function MapHelper({
   bottom,
   expanded,
   onExpandedChange: setExpanded,
+  locating,
+  onLocate,
+  onFindFire,
+  onFollowing,
+  followingCount,
   showPlanes,
   showFires,
   fireHours,
@@ -238,12 +252,43 @@ export function MapHelper({
         </View>
       )}
 
-      <HelperButton
-        label="Map layers"
-        icon={{ ios: "square.3.layers.3d", android: "layers", web: "layers" }}
-        active={expanded}
-        onPress={() => setExpanded(!expanded)}
-      />
+      <View style={styles.stack}>
+        <HelperButton
+          label="Find a fire"
+          icon={{ ios: "magnifyingglass", android: "search", web: "search" }}
+          active={false}
+          onPress={onFindFire}
+        />
+        <HelperButton
+          label={`Followed fires (${followingCount})`}
+          icon={{
+            ios: followingCount > 0 ? "bell.fill" : "bell",
+            android: "notifications",
+            web: "notifications",
+          }}
+          active={false}
+          onPress={onFollowing}
+        />
+        <HelperButton
+          label={
+            locating ? "Finding your location" : "Center map on your location"
+          }
+          icon={{
+            ios: "location.fill",
+            android: "my_location",
+            web: "my_location",
+          }}
+          active={false}
+          loading={locating}
+          onPress={onLocate}
+        />
+        <HelperButton
+          label="Map layers"
+          icon={{ ios: "square.3.layers.3d", android: "layers", web: "layers" }}
+          active={expanded}
+          onPress={() => setExpanded(!expanded)}
+        />
+      </View>
     </View>
   );
 }
@@ -381,20 +426,27 @@ function HelperButton({
   label,
   icon,
   active,
+  loading = false,
   onPress,
 }: {
   label: string;
   icon: SymbolViewProps["name"];
   active: boolean;
+  loading?: boolean;
   onPress: () => void;
 }) {
   const map = useMapTheme();
   return (
     <Pressable
       onPress={onPress}
+      disabled={loading}
       accessibilityLabel={label}
       accessibilityRole="button"
-      accessibilityState={{ selected: active }}
+      accessibilityState={{
+        selected: active,
+        disabled: loading,
+        busy: loading,
+      }}
       hitSlop={4}
       style={({ pressed }) => [
         styles.button,
@@ -405,11 +457,15 @@ function HelperButton({
         pressed && styles.pressed,
       ]}
     >
-      <SymbolView
-        name={icon}
-        size={22}
-        tintColor={active ? map.onActive : map.text}
-      />
+      {loading ? (
+        <ActivityIndicator color={map.text} />
+      ) : (
+        <SymbolView
+          name={icon}
+          size={22}
+          tintColor={active ? map.onActive : map.text}
+        />
+      )}
     </Pressable>
   );
 }
@@ -422,6 +478,9 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     alignItems: "flex-end",
     justifyContent: "flex-end",
+    gap: 8,
+  },
+  stack: {
     gap: 8,
   },
   button: {
